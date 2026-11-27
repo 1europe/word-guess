@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word Guess</title>
+<style>
+  :root {
+    --bg: #1a1b26;
+    --panel: #24253a;
+    --text: #e2e4f0;
+    --muted: #8b8fa8;
+    --accent: #7aa2f7;
+    --good: #9ece6a;
+    --bad: #f7768e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .card {
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 32px;
+    width: 100%;
+    max-width: 520px;
+    text-align: center;
+    box-shadow: 0 8px 32px rgba(0,0,0,.35);
+    position: relative;
+  }
+  .quit {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    background: transparent;
+    border: 1px solid #3d4062;
+    color: var(--muted);
+    border-radius: 6px;
+    padding: 5px 12px;
+    font-size: .8rem;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .quit:hover { color: var(--text); border-color: var(--muted); }
+
+  .summary { display: none; }
+  .summary .final-score { font-size: 2.4rem; font-weight: bold; color: var(--accent); margin: 8px 0 20px; }
+  .summary .labels { color: var(--muted); font-size: .85rem; display: flex; justify-content: center; gap: 24px; margin-bottom: 24px; }
+  .summary .labels b { color: var(--text); display: block; font-size: 1.2rem; margin-top: 2px; }
+
+  .card.game-over .stats,
+  .card.game-over .word,
+  .card.game-over .lives,
+  .card.game-over .hint,
+  .card.game-over .keyboard,
+  .card.game-over .next,
+  .card.game-over .quit { display: none; }
+  .card.game-over .summary { display: block; }
+  h1 { font-size: 1.6rem; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin-bottom: 24px; }
+
+  .stats {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    margin-bottom: 20px;
+    font-size: .85rem;
+    color: var(--muted);
+  }
+  .stats b { color: var(--text); }
+
+  .word {
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: clamp(1.6rem, 6vw, 2.6rem);
+    letter-spacing: .35em;
+    margin: 12px 0 20px;
+    user-select: none;
+  }
+  .word .dot { color: var(--muted); }
+  .word .hit { color: var(--accent); font-weight: bold; }
+  .word .fixed { color: var(--text); font-weight: bold; }
+  .word.won  { color: var(--good); }
+  .word.won .dot, .word.won .hit { color: inherit; }
+  .word.lost { color: var(--bad); }
+
+  .lives { font-size: 1.1rem; margin-bottom: 16px; letter-spacing: 2px; }
+  .hint { color: var(--muted); font-size: .85rem; min-height: 1.2em; margin-bottom: 16px; }
+  .hint.win { color: var(--good); }
+  .hint.lose { color: var(--bad); }
+
+  .keyboard { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; }
+  .key {
+    background: #31334d;
+    color: var(--text);
+    border: none;
+    border-radius: 6px;
+    padding: 10px 0;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: background .15s, transform .1s;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .key:hover:not(:disabled) { background: #3d4062; }
+  .key:active:not(:disabled) { transform: scale(.95); }
+  .key:disabled { cursor: default; opacity: .45; }
+  .key.correct { background: var(--good); color: #1a1b26; font-weight: bold; opacity: 1; }
+  .key.wrong   { background: var(--bad);  color: #1a1b26; opacity: 1; text-decoration: line-through; }
+
+  .next {
+    margin-top: 24px;
+    background: var(--accent);
+    color: #1a1b26;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 32px;
+    font-size: 1rem;
+    font-weight: bold;
+    cursor: pointer;
+    display: none;
+  }
+  .next:hover { filter: brightness(1.1); }
+  .next.show { display: inline-block; }
+
+  @media (max-width: 480px) {
+    body { padding: 12px; }
+    .card { padding: 20px 14px; border-radius: 12px; }
+    h1 { font-size: 1.3rem; }
+    .subtitle { margin-bottom: 16px; }
+    .stats { gap: 14px; margin-bottom: 12px; }
+    .word { margin: 8px 0 14px; }
+    .lives { margin-bottom: 10px; }
+    /* Bigger, easier-to-tap keys on phones: drop to 7 columns per row,
+       taller keys, slightly larger letters */
+    .keyboard { grid-template-columns: repeat(7, 1fr); gap: 7px; }
+    .key { padding: 13px 0; font-size: 1.05rem; }
+    .quit { top: 10px; right: 10px; }
+    .next { margin-top: 18px; width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <button class="quit" id="quit" title="End the game">✕ Quit</button>
+  <h1>Word Guess</h1>
+  <p class="subtitle">Guess the hidden letters. First and last are given!</p>
+
+  <div class="stats">
+    <span>Round: <b id="round">1</b></span>
+    <span>Streak: <b id="streak">0</b></span>
+    <span>Score: <b id="score">0</b></span>
+  </div>
+
+  <div class="word" id="word"></div>
+  <div class="lives" id="lives"></div>
+  <div class="hint" id="hint"></div>
+
+  <div class="keyboard" id="keyboard"></div>
+
+  <button class="next" id="next">Next word →</button>
+
+  <div class="summary" id="summary">
+    <h1>Game over</h1>
+    <p class="subtitle">Thanks for playing!</p>
+    <div class="final-score" id="finalScore">0</div>
+    <p class="subtitle" style="margin-top:-16px; margin-bottom:20px;">final score</p>
+    <div class="labels">
+      <span>Rounds played<b id="finalRounds">0</b></span>
+      <span>Best streak<b id="finalStreak">0</b></span>
+    </div>
+    <button class="next" id="playAgain">Play again</button>
+  </div>
+</div>
+
+<script>
+const WORDS = [
+  'orange', 'castle', 'planet', 'garden', 'silver', 'wonder', 'bridge', 'circle',
+  'forest', 'kernel', 'legend', 'marble', 'noodle', 'pepper', 'ribbon', 'shadow',
+  'temple', 'violin', 'wizard', 'attack', 'banana', 'candle', 'danger', 'engine',
+  'frozen', 'grapes', 'hunger', 'island', 'jigsaw', 'kelvin', 'laptop', 'mighty',
+  'nature', 'octave', 'puzzle', 'quartz', 'rocket', 'socket', 'tunnel', 'united',
+  'voyage', 'window', 'yellow', 'zebra', 'beach', 'chair', 'dance', 'eagle',
+  'flame', 'ghost', 'horse', 'ivory', 'jelly', 'koala', 'lemon', 'mango',
+  'noble', 'ocean', 'pearl', 'queen', 'raven', 'storm', 'tiger', 'ultra',
+  'vivid', 'water', 'yacht', 'cocoa', 'mimic', 'radar', 'salad', 'toast'
+];
+
+const MAX_LIVES = 6;
+
+const $word    = document.getElementById('word');
+const $lives   = document.getElementById('lives');
+const $hint    = document.getElementById('hint');
+const $round   = document.getElementById('round');
+const $streak  = document.getElementById('streak');
+const $score   = document.getElementById('score');
+const $keyboard= document.getElementById('keyboard');
+const $next    = document.getElementById('next');
+const $card    = document.querySelector('.card');
+const $summary = document.getElementById('summary');
+const $quit    = document.getElementById('quit');
+const $playAgain = document.getElementById('playAgain');
+
+let word = '';
+let guessed = new Set();   // correctly guessed letters (middle occurrences)
+let wrongSet = new Set();
+let wrong = 0;
+let round = 1, streak = 0, score = 0, bestStreak = 0;
+let finished = false;
+
+function pickWord() {
+  let next;
+  do { next = WORDS[Math.floor(Math.random() * WORDS.length)]; }
+  while (next === word && WORDS.length > 1);
+  return next;
+}
+
+function newRound() {
+  word = pickWord();
+  guessed = new Set();
+  wrongSet = new Set();
+  wrong = 0;
+  $word.dataset.won = '';
+  finished = false;
+  $hint.textContent = '';
+  $hint.className = 'hint';
+  $next.classList.remove('show');
+  buildKeyboard();
+  render();
+}
+
+function buildKeyboard() {
+  $keyboard.innerHTML = '';
+  for (const letter of 'abcdefghijklmnopqrstuvwxyz') {
+    const btn = document.createElement('button');
+    btn.className = 'key';
+    btn.textContent = letter.toUpperCase();
+    btn.addEventListener('click', () => guess(letter));
+    $keyboard.appendChild(btn);
+  }
+}
+
+function render() {
+  // Word display: positions 0 and last are given; everything else
+  // (even letters matching the edge letters) stays hidden until guessed.
+  let html = '';
+  for (let i = 0; i < word.length; i++) {
+    const ch = word[i];
+    const isEdge = i === 0 || i === word.length - 1;
+    if (isEdge || guessed.has(ch)) {
+      html += `<span class="${isEdge ? 'fixed' : 'hit'}">${ch.toUpperCase()}</span>`;
+    } else if (finished) {
+      html += `<span class="dot">${ch.toUpperCase()}</span>`;
+    } else {
+      html += '<span class="dot">·</span>';
+    }
+  }
+  $word.innerHTML = html;
+  $word.className = 'word' + (finished ? ($word.dataset.won ? ' won' : ' lost') : '');
+
+  // Lives
+  $lives.textContent = '♥'.repeat(MAX_LIVES - wrong) + '·'.repeat(wrong);
+
+  // Stats
+  $round.textContent = round;
+  $streak.textContent = streak;
+  $score.textContent = score;
+
+  // Keyboard state
+  [...$keyboard.children].forEach(btn => {
+    const letter = btn.textContent.toLowerCase();
+    if (finished) { btn.disabled = true; return; }
+    if (guessed.has(letter)) {
+      btn.classList.add('correct');
+    } else if (wrongSet.has(letter)) {
+      btn.classList.add('wrong');
+      btn.disabled = true;
+    }
+  });
+}
+
+function guess(letter) {
+  if (finished || !/^[a-z]$/.test(letter)) return;
+  if (word.includes(letter)) {
+    guessed.add(letter);
+  } else {
+    wrong++;
+    wrongSet.add(letter);
+  }
+
+  // Won when every non-edge position's letter has been guessed.
+  const allRevealed = [...word].every((ch, i) => i === 0 || i === word.length - 1 || guessed.has(ch));
+  if (allRevealed) {
+    finished = true;
+    $word.dataset.won = '1';
+    const points = word.length * 10 + (MAX_LIVES - wrong) * 5;
+    score += points;
+    streak++;
+    if (streak > bestStreak) bestStreak = streak;
+    $hint.textContent = `Correct! "${word.toUpperCase()}"  +${points} points`;
+    $hint.className = 'hint win';
+    $next.classList.add('show');
+  } else if (wrong >= MAX_LIVES) {
+    finished = true;
+    $word.dataset.won = '';
+    streak = 0;
+    $hint.textContent = `Out of lives! The word was "${word.toUpperCase()}"`;
+    $hint.className = 'hint lose';
+    $next.classList.add('show');
+  }
+  render();
+}
+
+function endGame() {
+  finished = true;
+  document.getElementById('finalScore').textContent = score;
+  document.getElementById('finalRounds').textContent = round - 1;
+  document.getElementById('finalStreak').textContent = bestStreak;
+  $card.classList.add('game-over');
+}
+
+function playAgain() {
+  round = 1; streak = 0; score = 0; bestStreak = 0;
+  $card.classList.remove('game-over');
+  newRound();
+}
+
+$quit.addEventListener('click', endGame);
+$playAgain.addEventListener('click', playAgain);
+
+document.addEventListener('keydown', e => {
+  if ($card.classList.contains('game-over')) return;  // ended: buttons only
+  const letter = e.key.toLowerCase();
+  if (letter === 'enter' && finished) { round++; newRound(); return; }
+  if (/^[a-z]$/.test(letter)) guess(letter);
+});
+
+$next.addEventListener('click', () => { round++; newRound(); });
+
+newRound();
+</script>
+</body>
+</html>
