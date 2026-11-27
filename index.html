@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Word Guess</title>
+<title>7 PALABRAS</title>
 <style>
   :root {
     --bg: #1a1b26;
@@ -66,6 +66,21 @@
   .card.game-over .quit { display: none; }
   .card.game-over .summary { display: block; }
   h1 { font-size: 1.6rem; margin-bottom: 4px; }
+  .game-title {
+    font-size: clamp(1.9rem, 7vw, 2.8rem);
+    letter-spacing: .16em;
+    font-weight: 800;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .game-title .seven {
+    color: var(--text);
+    display: inline-block;
+    background: var(--accent);
+    border-radius: 8px;
+    padding: 0 10px;
+    margin-right: 4px;
+  }
   .subtitle { color: var(--muted); font-size: .9rem; margin-bottom: 24px; }
 
   .stats {
@@ -152,7 +167,7 @@
 <body>
 <div class="card">
   <button class="quit" id="quit" title="End the game">✕ Quit</button>
-  <h1>Word Guess</h1>
+  <h1 class="game-title"><span class="seven">7</span>PALABRAS</h1>
   <p class="subtitle">Guess the hidden letters. First and last are given!</p>
 
   <div class="stats">
@@ -170,8 +185,8 @@
   <button class="next" id="next">Next word →</button>
 
   <div class="summary" id="summary">
-    <h1>Game over</h1>
-    <p class="subtitle">Thanks for playing!</p>
+    <h1 class="game-title"><span class="seven">7</span>PALABRAS</h1>
+    <p class="subtitle">Game over — thanks for playing!</p>
     <div class="final-score" id="finalScore">0</div>
     <p class="subtitle" style="margin-top:-16px; margin-bottom:20px;">final score</p>
     <div class="labels">
