@@ -199,15 +199,39 @@
 
 <script>
 const WORDS = [
-  'orange', 'castle', 'planet', 'garden', 'silver', 'wonder', 'bridge', 'circle',
-  'forest', 'kernel', 'legend', 'marble', 'noodle', 'pepper', 'ribbon', 'shadow',
-  'temple', 'violin', 'wizard', 'attack', 'banana', 'candle', 'danger', 'engine',
-  'frozen', 'grapes', 'hunger', 'island', 'jigsaw', 'kelvin', 'laptop', 'mighty',
-  'nature', 'octave', 'puzzle', 'quartz', 'rocket', 'socket', 'tunnel', 'united',
-  'voyage', 'window', 'yellow', 'zebra', 'beach', 'chair', 'dance', 'eagle',
-  'flame', 'ghost', 'horse', 'ivory', 'jelly', 'koala', 'lemon', 'mango',
-  'noble', 'ocean', 'pearl', 'queen', 'raven', 'storm', 'tiger', 'ultra',
-  'vivid', 'water', 'yacht', 'cocoa', 'mimic', 'radar', 'salad', 'toast'
+  // Familia y personas
+  'amigo', 'abuela', 'abuelo', 'madre', 'padre', 'hermano', 'hermana',
+  'niño', 'muñeca',
+  // Animales
+  'perro', 'gato', 'caballo', 'pato', 'conejo', 'tortuga', 'tigre',
+  'burro', 'rana', 'gallina',
+  // Comida y bebida
+  'agua', 'leche', 'queso', 'huevo', 'arroz', 'sopa', 'pollo', 'carne',
+  'pescado', 'fruta', 'manzana', 'naranja', 'piña', 'tomate',
+  // La casa
+  'casa', 'mesa', 'silla', 'puerta', 'ventana', 'cocina', 'techo',
+  'llave', 'reloj',
+  // La escuela
+  'escuela', 'libro', 'papel', 'pluma', 'maestro', 'tarea', 'palabra',
+  // El cuerpo
+  'cabeza', 'diente', 'nariz', 'espalda', 'cuerpo',
+  // La ciudad
+  'calle', 'ciudad', 'pueblo', 'mercado', 'tienda', 'dinero', 'carro',
+  'barco', 'parque', 'trabajo',
+  // Cosas y diversion
+  'zapato', 'sombrero', 'regalo', 'juguete', 'pelota', 'fiesta',
+  'juego', 'baile',
+  // La naturaleza
+  'cielo', 'playa', 'campo', 'tierra', 'fuego', 'lluvia', 'nieve',
+  'viento', 'arena', 'piedra', 'montaña', 'estrella', 'semilla', 'luna',
+  // Colores
+  'rojo', 'verde', 'azul', 'negro', 'blanco', 'amarillo', 'morado',
+  // Adjetivos
+  'feliz', 'triste', 'grande', 'pequeño', 'nuevo', 'viejo', 'bueno',
+  'fuerte', 'dulce',
+  // Verbos
+  'comer', 'beber', 'hablar', 'escuchar', 'cantar', 'dormir', 'jugar',
+  'comprar', 'vender', 'abrir', 'cerrar', 'buscar', 'ayudar', 'cocinar'
 ];
 
 const MAX_LIVES = 6;
@@ -255,7 +279,8 @@ function newRound() {
 
 function buildKeyboard() {
   $keyboard.innerHTML = '';
-  for (const letter of 'abcdefghijklmnopqrstuvwxyz') {
+  // Spanish alphabet: Ñ sits between N and O, as on a Spanish keyboard
+  for (const letter of 'abcdefghijklmnñopqrstuvwxyz') {
     const btn = document.createElement('button');
     btn.className = 'key';
     btn.textContent = letter.toUpperCase();
@@ -304,7 +329,7 @@ function render() {
 }
 
 function guess(letter) {
-  if (finished || !/^[a-z]$/.test(letter)) return;
+  if (finished || !/^[a-zñ]$/.test(letter)) return;
   if (word.includes(letter)) {
     guessed.add(letter);
   } else {
@@ -356,7 +381,7 @@ document.addEventListener('keydown', e => {
   if ($card.classList.contains('game-over')) return;  // ended: buttons only
   const letter = e.key.toLowerCase();
   if (letter === 'enter' && finished) { round++; newRound(); return; }
-  if (/^[a-z]$/.test(letter)) guess(letter);
+  if (/^[a-zñ]$/.test(letter)) guess(letter);
 });
 
 $next.addEventListener('click', () => { round++; newRound(); });
