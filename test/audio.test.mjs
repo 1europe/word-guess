@@ -314,6 +314,7 @@ test('the splash shows three GTA-style Córdoba poster scenes', () => {
   assert.ok(splash.includes('CÓRDOBA'));
   assert.equal((splash.match(/<figure class="scene/g) || []).length, 3);
   assert.ok(splash.includes('splash-bar'), 'a loading bar should be present');
+  assert.ok(splash.includes('Clic para escuchar el tango'), 'a hint to start the tango should be shown');
   assert.equal((splash.match(/<svg /g) || []).length, 3);
   assert.ok(splash.includes('Catedral de Córdoba'));
   assert.ok(splash.includes('Sierras de Córdoba'));

@@ -179,6 +179,8 @@
   #splash {
     width: 100%;
     max-width: 520px;
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
     border: 1px solid #3d4062;
     border-radius: 16px;
     padding: 28px 24px;
@@ -270,14 +272,25 @@
   .splash-loading .d2 { animation-delay: .2s; }
   .splash-loading .d3 { animation-delay: .4s; }
   @keyframes splashBlink { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
+  .splash-hint {
+    color: #f0a657;
+    font-weight: bold;
+    font-size: .95rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    animation: hintPulse 1.6s ease-in-out infinite;
+  }
+  @keyframes hintPulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
   .splash-copy { color: var(--muted); font-size: .7rem; letter-spacing: .18em; text-transform: uppercase; }
   @media (max-width: 480px) {
     #splash { padding: 20px 14px; border-radius: 12px; }
+    .splash-hint { font-size: .85rem; }
   }
   @media (prefers-reduced-motion: reduce) {
     #splash { transition: none; }
     .scene.show { animation: none; }
     .splash-loading span { animation: none; opacity: 1; }
+    .splash-hint { animation: none; }
   }
 </style>
 </head>
@@ -364,7 +377,8 @@
   </div>
   <div class="splash-bar"><div class="splash-fill" id="splashFill"></div></div>
   <p class="splash-loading">Cargando<span class="d1">.</span><span class="d2">.</span><span class="d3">.</span></p>
-  <p class="splash-copy">© MMXXV La Docta Interactive · Clic para escuchar el tango</p>
+  <p class="splash-hint">🔊 Clic para escuchar el tango</p>
+  <p class="splash-copy">© MMXXV La Docta Interactive</p>
 </div>
 <div class="card">
   <button class="quit" id="quit" title="Terminar el juego">✕ Salir</button>
