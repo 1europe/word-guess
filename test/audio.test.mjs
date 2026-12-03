@@ -28,6 +28,7 @@ class FakeAudioContext {
     this.state = 'running';
     this.resumeCalls = 0;
     this.oscillators = [];
+    this.gains = [];
     this.destination = {};
   }
 
@@ -51,12 +52,15 @@ class FakeAudioContext {
   }
 
   createGain() {
-    return { gain: makeParam(), connect() {} };
+    const g = { gain: makeParam(), connect() {} };
+    this.gains.push(g);
+    return g;
   }
 }
 
 let gameElements = null;
 let pendingTimers = null;
+let docListeners = null;
 
 function makeElement() {
   const el = {
@@ -86,6 +90,7 @@ function loadGame(AudioContext = FakeAudioContext) {
   FakeAudioContext.instances = [];
   gameElements = {};
   pendingTimers = [];
+  docListeners = {};
   const document = {
     getElementById(id) {
       if (!gameElements[id]) gameElements[id] = makeElement();
@@ -93,7 +98,7 @@ function loadGame(AudioContext = FakeAudioContext) {
     },
     querySelector() { return makeElement(); },
     createElement() { return makeElement(); },
-    addEventListener() {},
+    addEventListener(type, fn) { (docListeners[type] ||= []).push(fn); },
   };
   const sandbox = vm.createContext({
     document,
@@ -120,9 +125,10 @@ function setFrequencies(osc) {
 
 test('playCorrect plays an ascending ~1s arpeggio of three triangle notes', () => {
   const sandbox = loadGame();
+  const before = oscillators().length;
   vm.runInContext('playCorrect()', sandbox);
 
-  const oscs = oscillators();
+  const oscs = oscillators().slice(before);
   assert.equal(oscs.length, 3);
 
   const freqs = oscs.map(setFrequencies);
@@ -143,9 +149,10 @@ test('playCorrect plays an ascending ~1s arpeggio of three triangle notes', () =
 
 test('playWrong plays a single ~1s low sawtooth dud sliding down an octave', () => {
   const sandbox = loadGame();
+  const before = oscillators().length;
   vm.runInContext('playWrong()', sandbox);
 
-  const oscs = oscillators();
+  const oscs = oscillators().slice(before);
   assert.equal(oscs.length, 1);
 
   const osc = oscs[0];
@@ -162,53 +169,69 @@ test('playWrong plays a single ~1s low sawtooth dud sliding down an octave', () 
   assert.ok(fade > 0.9 && fade < 1.1, `expected ~1s dud, got ${fade}s`);
 });
 
-test('audio context is created lazily on the first sound and then reused', () => {
+test('the audio context is created once for the tango and then reused', () => {
   const sandbox = loadGame();
-  assert.equal(FakeAudioContext.instances.length, 0);
-
-  vm.runInContext('playWrong()', sandbox);
   assert.equal(FakeAudioContext.instances.length, 1);
 
+  vm.runInContext('playWrong()', sandbox);
   vm.runInContext('playCorrect()', sandbox);
   assert.equal(FakeAudioContext.instances.length, 1);
 });
 
-test('a suspended audio context is resumed before playing', () => {
+test('the tango is scheduled on load and the first user gesture wakes the audio', () => {
   class SuspendedAudioContext extends FakeAudioContext {
     constructor() {
       super();
       this.state = 'suspended';
     }
   }
-  const sandbox = loadGame(SuspendedAudioContext);
+  loadGame(SuspendedAudioContext);
 
-  vm.runInContext('playCorrect()', sandbox);
   const audio = FakeAudioContext.instances[0];
+  assert.ok(oscillators().length > 100, 'tango notes should be scheduled on load');
+  assert.equal(audio.resumeCalls, 0, 'autoplay must not resume without a user gesture');
+  assert.equal(audio.state, 'suspended');
+
+  docListeners.pointerdown[0]();
   assert.equal(audio.resumeCalls, 1);
   assert.equal(audio.state, 'running');
-  assert.ok(oscillators().length > 0);
+});
+
+test('a tango piano tune is scheduled for the full twelve seconds', () => {
+  loadGame();
+  const oscs = FakeAudioContext.instances[0].oscillators;
+  assert.ok(oscs.length > 100, `expected a full arrangement, got ${oscs.length} notes`);
+
+  const total = Math.max(...oscs.map(o => o.stopTime));
+  assert.ok(total > 11.5 && total < 12.5, `tune should last ~12s, got ${total}s`);
+
+  const melodyA4 = oscs.find(o => Math.abs(setFrequencies(o)[0] - 440) < 0.5);
+  assert.ok(melodyA4, 'melody should include A4 (440 Hz)');
+  assert.equal(melodyA4.type, 'triangle', 'melody should use the piano-ish voice');
 });
 
 test('a correct guess plays the happy sound', () => {
   const sandbox = loadGame();
+  const before = oscillators().length;
   vm.runInContext(
     "word = 'casa'; guessed.clear(); wrongSet.clear(); wrong = 0; finished = false; guess('c');",
     sandbox
   );
 
-  const oscs = oscillators();
+  const oscs = oscillators().slice(before);
   assert.equal(oscs.length, 3);
   assert.deepEqual(oscs.map(setFrequencies), [[523.25], [659.25], [783.99]]);
 });
 
 test('a wrong guess plays the low dud', () => {
   const sandbox = loadGame();
+  const before = oscillators().length;
   vm.runInContext(
     "word = 'casa'; guessed.clear(); wrongSet.clear(); wrong = 0; finished = false; guess('x');",
     sandbox
   );
 
-  const oscs = oscillators();
+  const oscs = oscillators().slice(before);
   assert.equal(oscs.length, 1);
   assert.equal(oscs[0].type, 'sawtooth');
   assert.deepEqual(setFrequencies(oscs[0]), [160]);
@@ -216,15 +239,16 @@ test('a wrong guess plays the low dud', () => {
 
 test('guessing after the round ends plays no sound', () => {
   const sandbox = loadGame();
+  const before = oscillators().length;
   vm.runInContext(
     "word = 'casa'; guessed.clear(); wrongSet.clear(); wrong = 0; finished = true; guess('c');",
     sandbox
   );
 
-  assert.equal(FakeAudioContext.instances.length, 0);
+  assert.equal(oscillators().length, before);
 });
 
-test('the splash cycles three scenes in succession and ends after five seconds', () => {
+test('the splash cycles three scenes in succession and ends after twelve seconds', () => {
   loadGame();
   const splash = gameElements.splash;
   const s1 = gameElements.splashScene1;
@@ -236,9 +260,9 @@ test('the splash cycles three scenes in succession and ends after five seconds',
   assert.equal(s2.classList.contains('show'), false);
   assert.equal(s3.classList.contains('show'), false);
 
-  const scene2Timer = pendingTimers.find(t => t.ms === 1667);
-  const scene3Timer = pendingTimers.find(t => t.ms === 3334);
-  const endTimer = pendingTimers.find(t => t.ms === 5000);
+  const scene2Timer = pendingTimers.find(t => t.ms === 4000);
+  const scene3Timer = pendingTimers.find(t => t.ms === 8000);
+  const endTimer = pendingTimers.find(t => t.ms === 12000);
   assert.ok(scene2Timer && scene3Timer && endTimer, 'scene and end timers should be scheduled');
 
   scene2Timer.fn();
@@ -258,7 +282,7 @@ test('the splash cycles three scenes in succession and ends after five seconds',
   assert.equal(splash.removed, true);
 });
 
-test('the loading bar fills continuously over the five seconds', () => {
+test('the loading bar fills continuously over the twelve seconds', () => {
   loadGame();
   const fill = gameElements.splashFill;
   assert.ok(fill, 'loading bar fill should exist');
@@ -268,18 +292,19 @@ test('the loading bar fills continuously over the five seconds', () => {
   assert.ok(fillTimer, 'bar animation should start shortly after load');
   fillTimer.fn();
   assert.equal(fill.style.width, '100%');
-  assert.ok(fill.style.transition.includes('5000ms'), 'bar should fill over the full 5 seconds');
+  assert.ok(fill.style.transition.includes('12000ms'), 'bar should fill over the full 12 seconds');
 });
 
-test('clicking the splash skips it immediately', () => {
+test('dismissing the splash fades the tango out and clicking no longer skips', () => {
   loadGame();
   const splash = gameElements.splash;
+  assert.equal(splash.listeners.click, undefined, 'clicking the splash must not skip it');
 
-  splash.listeners.click[0]();
-  assert.equal(splash.classList.contains('hide'), true);
+  const musicBus = FakeAudioContext.instances[0].gains.find(g => g.gain.calls.length === 0);
+  assert.ok(musicBus, 'the tango should route through its own gain bus');
 
-  splash.listeners.click[0]();
-  assert.equal(splash.classList.added.filter(c => c === 'hide').length, 1, 'dismiss is idempotent');
+  pendingTimers.find(t => t.ms === 12000).fn();
+  assert.equal(musicBus.gain.calls[0].value, 0.0001, 'music should fade out when the splash ends');
 });
 
 test('the splash shows three GTA-style Córdoba poster scenes', () => {

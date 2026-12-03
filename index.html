@@ -364,7 +364,7 @@
   </div>
   <div class="splash-bar"><div class="splash-fill" id="splashFill"></div></div>
   <p class="splash-loading">Cargando<span class="d1">.</span><span class="d2">.</span><span class="d3">.</span></p>
-  <p class="splash-copy">© MMXXV La Docta Interactive · Clic para jugar</p>
+  <p class="splash-copy">© MMXXV La Docta Interactive · Clic para escuchar el tango</p>
 </div>
 <div class="card">
   <button class="quit" id="quit" title="Terminar el juego">✕ Salir</button>
@@ -457,6 +457,7 @@ const $quit    = document.getElementById('quit');
 const $playAgain = document.getElementById('playAgain');
 
 let audioCtx = null;
+let musicBus = null;
 
 function playTone(freq, type, duration, startOffset, peak, endFreq) {
   const t = audioCtx.currentTime + startOffset;
@@ -468,14 +469,14 @@ function playTone(freq, type, duration, startOffset, peak, endFreq) {
   gain.gain.setValueAtTime(0.0001, t);
   gain.gain.exponentialRampToValueAtTime(peak, t + 0.03);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-  osc.connect(gain).connect(audioCtx.destination);
+  osc.connect(gain);
+  gain.connect(musicBus || audioCtx.destination);
   osc.start(t);
   osc.stop(t + duration);
 }
 
 function ensureAudio() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if (audioCtx.state === 'suspended') audioCtx.resume();
 }
 
 function playCorrect() {
@@ -488,6 +489,64 @@ function playCorrect() {
 function playWrong() {
   ensureAudio();
   playTone(160, 'sawtooth', 1.0, 0, 0.15, 80);
+}
+
+function noteFreq(name) {
+  const SEMITONES = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
+  const m = name.match(/^([A-G])([b#]?)(\d)$/);
+  const accidental = m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0;
+  return 440 * Math.pow(2, (SEMITONES[m[1]] + accidental + (Number(m[3]) - 4) * 12) / 12);
+}
+
+function pianoNote(name, start, dur, vol, rich) {
+  playTone(noteFreq(name), 'triangle', dur, start, vol);
+  if (rich) playTone(noteFreq(name) * 2, 'sine', dur * 0.6, start, vol * 0.3);
+}
+
+const BEAT = 0.5;
+
+const TANGO_BASS = [
+  ['D2', ['A3', 'D4', 'F4']],
+  ['D2', ['A3', 'D4', 'F4']],
+  ['G2', ['Bb3', 'D4', 'G4']],
+  ['A2', ['A3', 'C#4', 'G4']],
+  ['D2', ['A3', 'D4', 'F4']],
+  ['D2', ['A3', 'D4', 'F4']],
+  ['Bb2', ['Bb3', 'D4', 'F4']],
+  ['A2', ['A3', 'C#4', 'G4']],
+  ['D2', ['A3', 'D4', 'F4']],
+  ['A2', ['A3', 'C#4', 'G4']],
+  ['D2', ['A3', 'D4', 'F4']],
+  ['D2', ['A3', 'D4', 'F4']]
+];
+
+const TANGO_MELODY = [
+  ['A4', 0, 0.22], ['A4', 0.5, 0.22], ['C5', 1, 0.22], ['E5', 1.5, 0.22],
+  ['E5', 2, 0.6], ['D5', 3.5, 0.22],
+  ['D5', 4, 0.45], ['Bb4', 5, 0.22], ['G4', 5.5, 0.22],
+  ['E5', 6, 0.45], ['C#5', 7, 0.22], ['A4', 7.5, 0.22],
+  ['D5', 8, 0.6], ['F5', 9.5, 0.22],
+  ['A5', 10, 0.45], ['F5', 11, 0.22], ['D5', 11.5, 0.22],
+  ['F5', 12, 0.45], ['D5', 13, 0.22], ['Bb4', 13.5, 0.22],
+  ['E5', 14, 0.45], ['C#5', 15, 0.22], ['A4', 15.5, 0.22],
+  ['D5', 16, 0.45], ['F5', 17, 0.22], ['A5', 17.5, 0.22],
+  ['G5', 18, 0.45], ['E5', 19, 0.22], ['C#5', 19.5, 0.22],
+  ['D5', 20, 0.45], ['A4', 21, 0.22], ['F5', 21.5, 0.22],
+  ['E5', 22, 0.45], ['D5', 23, 0.5]
+];
+
+function startTango() {
+  ensureAudio();
+  musicBus = audioCtx.createGain();
+  musicBus.connect(audioCtx.destination);
+  TANGO_BASS.forEach(([root, chord], bar) => {
+    const t = bar * 2 * BEAT;
+    pianoNote(root, t, 0.375, 0.2);
+    pianoNote(root, t + 0.375, 0.125, 0.14);
+    chord.forEach(n => pianoNote(n, t + 0.5, 0.22, 0.05));
+    chord.forEach(n => pianoNote(n, t + 0.75, 0.22, 0.05));
+  });
+  TANGO_MELODY.forEach(([name, beat, dur]) => pianoNote(name, beat * BEAT, dur, 0.14, true));
 }
 
 let word = '';
@@ -632,8 +691,8 @@ $next.addEventListener('click', () => { round++; newRound(); });
 const $splash = document.getElementById('splash');
 const splashScenes = [1, 2, 3].map(n => document.getElementById('splashScene' + n));
 const $splashFill = document.getElementById('splashFill');
-const SCENE_MS = Math.round(5000 / 3);
-const SPLASH_MS = 5000;
+const SCENE_MS = 4000;
+const SPLASH_MS = 12000;
 let splashTimers = [];
 
 function showScene(i) {
@@ -649,6 +708,9 @@ function dismissSplash() {
   $splash.classList.add('hide');
   splashTimers.forEach(clearTimeout);
   splashTimers = [];
+  if (audioCtx && musicBus) {
+    musicBus.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.6);
+  }
   setTimeout(() => $splash.remove(), 700);
 }
 
@@ -660,7 +722,15 @@ splashTimers.push(setTimeout(() => {
   $splashFill.style.transition = `width ${SPLASH_MS}ms linear`;
   $splashFill.style.width = '100%';
 }, 30));
-$splash.addEventListener('click', dismissSplash);
+
+function resumeAudio() {
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+document.addEventListener('pointerdown', resumeAudio);
+document.addEventListener('keydown', resumeAudio);
+
+startTango();
 
 newRound();
 </script>
