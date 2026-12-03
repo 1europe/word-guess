@@ -268,6 +268,40 @@ const $summary = document.getElementById('summary');
 const $quit    = document.getElementById('quit');
 const $playAgain = document.getElementById('playAgain');
 
+let audioCtx = null;
+
+function playTone(freq, type, duration, startOffset, peak, endFreq) {
+  const t = audioCtx.currentTime + startOffset;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t + duration);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(peak, t + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(t);
+  osc.stop(t + duration);
+}
+
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playCorrect() {
+  ensureAudio();
+  playTone(523.25, 'triangle', 0.45, 0,     0.18);
+  playTone(659.25, 'triangle', 0.45, 0.18,  0.18);
+  playTone(783.99, 'triangle', 0.75, 0.36,  0.20);
+}
+
+function playWrong() {
+  ensureAudio();
+  playTone(160, 'sawtooth', 1.0, 0, 0.15, 80);
+}
+
 let word = '';
 let guessed = new Set();   // correctly guessed letters (middle occurrences)
 let wrongSet = new Set();
@@ -351,9 +385,11 @@ function guess(letter) {
   if (finished || !/^[a-zñ]$/.test(letter)) return;
   if (word.includes(letter)) {
     guessed.add(letter);
+    playCorrect();
   } else {
     wrong++;
     wrongSet.add(letter);
+    playWrong();
   }
 
   // Won when every non-edge position's letter has been guessed.
