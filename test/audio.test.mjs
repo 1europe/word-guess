@@ -55,27 +55,40 @@ class FakeAudioContext {
   }
 }
 
+let gameElements = null;
+let pendingTimers = null;
+
 function makeElement() {
-  return {
+  const el = {
     dataset: {},
-    classList: { add() {}, remove() {} },
     textContent: '',
     className: '',
     innerHTML: '',
     disabled: false,
     children: [],
-    appendChild(child) { this.children.push(child); },
-    addEventListener() {},
+    listeners: {},
+    removed: false,
+    appendChild(child) { el.children.push(child); },
+    addEventListener(type, fn) { (el.listeners[type] ||= []).push(fn); },
+    remove() { el.removed = true; },
+    classList: {
+      added: [],
+      add(c) { el.classList.added.push(c); },
+      remove(c) { el.classList.added = el.classList.added.filter(x => x !== c); },
+      contains(c) { return el.classList.added.includes(c); },
+    },
   };
+  return el;
 }
 
 function loadGame(AudioContext = FakeAudioContext) {
   FakeAudioContext.instances = [];
-  const elements = {};
+  gameElements = {};
+  pendingTimers = [];
   const document = {
     getElementById(id) {
-      if (!elements[id]) elements[id] = makeElement();
-      return elements[id];
+      if (!gameElements[id]) gameElements[id] = makeElement();
+      return gameElements[id];
     },
     querySelector() { return makeElement(); },
     createElement() { return makeElement(); },
@@ -85,6 +98,8 @@ function loadGame(AudioContext = FakeAudioContext) {
     document,
     window: { AudioContext },
     console,
+    setTimeout(fn, ms) { pendingTimers.push({ fn, ms }); return pendingTimers.length; },
+    clearTimeout() {},
   });
   const html = readFileSync(path.join(root, 'index.html'), 'utf8');
   const js = html.split('<script>')[1].split('</' + 'script>')[0];
@@ -206,4 +221,46 @@ test('guessing after the round ends plays no sound', () => {
   );
 
   assert.equal(FakeAudioContext.instances.length, 0);
+});
+
+test('a Córdoba splash covers the game on load and hides after three seconds', () => {
+  const sandbox = loadGame();
+  const splash = gameElements.splash;
+  assert.ok(splash, 'splash element should exist');
+  assert.equal(splash.classList.contains('hide'), false);
+
+  const timer = pendingTimers.find(t => t.ms === 3000);
+  assert.ok(timer, 'a 3-second timer should be scheduled');
+
+  timer.fn();
+  assert.equal(splash.classList.contains('hide'), true);
+
+  const cleanup = pendingTimers.find(t => t.ms === 700);
+  assert.ok(cleanup, 'the splash should be removed after the fade-out');
+  assert.equal(splash.removed, false);
+  cleanup.fn();
+  assert.equal(splash.removed, true);
+});
+
+test('clicking the splash skips it immediately', () => {
+  loadGame();
+  const splash = gameElements.splash;
+
+  splash.listeners.click[0]();
+  assert.equal(splash.classList.contains('hide'), true);
+
+  splash.listeners.click[0]();
+  assert.equal(splash.classList.added.filter(c => c === 'hide').length, 1, 'dismiss is idempotent');
+});
+
+test('the splash shows three GTA-style Córdoba poster scenes', () => {
+  const html = readFileSync(path.join(root, 'index.html'), 'utf8');
+  const splash = html.split('<div id="splash">')[1].split('<div class="card">')[0];
+
+  assert.ok(splash.includes('CÓRDOBA'));
+  assert.equal((splash.match(/class="scene"/g) || []).length, 3);
+  assert.equal((splash.match(/<svg /g) || []).length, 3);
+  assert.ok(splash.includes('Catedral de Córdoba'));
+  assert.ok(splash.includes('Sierras de Córdoba'));
+  assert.ok(splash.includes('Mate criollo'));
 });
