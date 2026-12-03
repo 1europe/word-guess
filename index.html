@@ -177,18 +177,18 @@
   }
 
   #splash {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    background: radial-gradient(120% 90% at 50% 0%, #2b1c3d 0%, #10111d 55%, #060710 100%);
+    width: 100%;
+    max-width: 520px;
+    border: 1px solid #3d4062;
+    border-radius: 16px;
+    padding: 28px 24px;
+    background: radial-gradient(130% 100% at 50% 0%, #2b1c3d 0%, #10111d 60%, #060710 100%);
+    box-shadow: 0 8px 32px rgba(0,0,0,.35);
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 16px;
-    padding: 24px 16px;
+    gap: 14px;
     text-align: center;
-    overflow-y: auto;
     cursor: pointer;
     transition: opacity .6s ease;
   }
@@ -221,18 +221,34 @@
     text-transform: uppercase;
     font-size: .95rem;
   }
-  .splash-scenes { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
+  #splash + .card { display: none; }
+  #splash.hide + .card { display: block; }
+  .splash-stage { display: grid; width: min(300px, 100%); margin: 0 auto; }
   .scene {
-    width: clamp(104px, 27vw, 220px);
+    grid-area: 1 / 1;
+    display: none;
+    margin: 0;
     background: #fdf6ec;
     border: 4px solid #000;
     border-radius: 8px;
     padding: 5px;
     box-shadow: 7px 9px 0 rgba(0,0,0,.5);
   }
-  .scene:nth-child(1) { transform: rotate(-2deg); }
-  .scene:nth-child(2) { transform: rotate(1.5deg); }
-  .scene:nth-child(3) { transform: rotate(-1.2deg); }
+  .scene.show { display: block; animation: splashFade .45s ease; }
+  .scene:nth-child(1) { transform: rotate(-1.4deg); }
+  .scene:nth-child(2) { transform: rotate(1deg); }
+  .scene:nth-child(3) { transform: rotate(-.8deg); }
+  @keyframes splashFade { from { opacity: 0; } to { opacity: 1; } }
+  .splash-bar {
+    width: min(300px, 100%);
+    height: 16px;
+    border: 3px solid #000;
+    border-radius: 999px;
+    background: #14152a;
+    overflow: hidden;
+    box-shadow: 3px 4px 0 rgba(0,0,0,.4);
+  }
+  .splash-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #f0a657, #ffd97a); }
   .scene svg { display: block; width: 100%; height: auto; border: 3px solid #000; border-radius: 4px; }
   .scene figcaption {
     font-weight: 900;
@@ -255,8 +271,12 @@
   .splash-loading .d3 { animation-delay: .4s; }
   @keyframes splashBlink { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
   .splash-copy { color: var(--muted); font-size: .7rem; letter-spacing: .18em; text-transform: uppercase; }
+  @media (max-width: 480px) {
+    #splash { padding: 20px 14px; border-radius: 12px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     #splash { transition: none; }
+    .scene.show { animation: none; }
     .splash-loading span { animation: none; opacity: 1; }
   }
 </style>
@@ -266,8 +286,8 @@
   <p class="splash-kicker">7 palabras presenta</p>
   <h2 class="splash-title">CÓRDOBA</h2>
   <p class="splash-tag">Bienvenido a La Docta</p>
-  <div class="splash-scenes">
-    <figure class="scene">
+  <div class="splash-stage">
+    <figure class="scene show" id="splashScene1">
       <svg viewBox="0 0 200 130" role="img" aria-label="Catedral de Córdoba">
         <defs>
           <linearGradient id="skyA" x1="0" y1="0" x2="0" y2="1">
@@ -301,7 +321,7 @@
       </svg>
       <figcaption>El centro histórico</figcaption>
     </figure>
-    <figure class="scene">
+    <figure class="scene" id="splashScene2">
       <svg viewBox="0 0 200 130" role="img" aria-label="Sierras de Córdoba">
         <defs>
           <linearGradient id="skyB" x1="0" y1="0" x2="0" y2="1">
@@ -322,7 +342,7 @@
       </svg>
       <figcaption>Las sierras</figcaption>
     </figure>
-    <figure class="scene">
+    <figure class="scene" id="splashScene3">
       <svg viewBox="0 0 200 130" role="img" aria-label="Mate criollo y alfajores">
         <rect width="200" height="130" fill="#e8b98a"/>
         <rect x="0" y="98" width="200" height="32" fill="#8d5a3b" stroke="#111" stroke-width="3"/>
@@ -342,6 +362,7 @@
       <figcaption>Un mate en el patio</figcaption>
     </figure>
   </div>
+  <div class="splash-bar"><div class="splash-fill" id="splashFill"></div></div>
   <p class="splash-loading">Cargando<span class="d1">.</span><span class="d2">.</span><span class="d3">.</span></p>
   <p class="splash-copy">© MMXXV La Docta Interactive · Clic para jugar</p>
 </div>
@@ -609,15 +630,37 @@ document.addEventListener('keydown', e => {
 $next.addEventListener('click', () => { round++; newRound(); });
 
 const $splash = document.getElementById('splash');
+const splashScenes = [1, 2, 3].map(n => document.getElementById('splashScene' + n));
+const $splashFill = document.getElementById('splashFill');
+const SCENE_MS = Math.round(5000 / 3);
+const SPLASH_MS = 5000;
+let splashTimers = [];
+
+function showScene(i) {
+  splashScenes.forEach((scene, n) => {
+    if (!scene) return;
+    if (n === i) scene.classList.add('show');
+    else scene.classList.remove('show');
+  });
+}
 
 function dismissSplash() {
   if (!$splash || $splash.classList.contains('hide')) return;
   $splash.classList.add('hide');
+  splashTimers.forEach(clearTimeout);
+  splashTimers = [];
   setTimeout(() => $splash.remove(), 700);
 }
 
+showScene(0);
+splashTimers.push(setTimeout(() => showScene(1), SCENE_MS));
+splashTimers.push(setTimeout(() => showScene(2), SCENE_MS * 2));
+splashTimers.push(setTimeout(dismissSplash, SPLASH_MS));
+splashTimers.push(setTimeout(() => {
+  $splashFill.style.transition = `width ${SPLASH_MS}ms linear`;
+  $splashFill.style.width = '100%';
+}, 30));
 $splash.addEventListener('click', dismissSplash);
-setTimeout(dismissSplash, 3000);
 
 newRound();
 </script>

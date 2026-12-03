@@ -61,6 +61,7 @@ let pendingTimers = null;
 function makeElement() {
   const el = {
     dataset: {},
+    style: {},
     textContent: '',
     className: '',
     innerHTML: '',
@@ -223,23 +224,51 @@ test('guessing after the round ends plays no sound', () => {
   assert.equal(FakeAudioContext.instances.length, 0);
 });
 
-test('a Córdoba splash covers the game on load and hides after three seconds', () => {
-  const sandbox = loadGame();
+test('the splash cycles three scenes in succession and ends after five seconds', () => {
+  loadGame();
   const splash = gameElements.splash;
-  assert.ok(splash, 'splash element should exist');
-  assert.equal(splash.classList.contains('hide'), false);
+  const s1 = gameElements.splashScene1;
+  const s2 = gameElements.splashScene2;
+  const s3 = gameElements.splashScene3;
+  assert.ok(splash && s1 && s2 && s3, 'splash and its three scenes should exist');
 
-  const timer = pendingTimers.find(t => t.ms === 3000);
-  assert.ok(timer, 'a 3-second timer should be scheduled');
+  assert.equal(s1.classList.contains('show'), true);
+  assert.equal(s2.classList.contains('show'), false);
+  assert.equal(s3.classList.contains('show'), false);
 
-  timer.fn();
+  const scene2Timer = pendingTimers.find(t => t.ms === 1667);
+  const scene3Timer = pendingTimers.find(t => t.ms === 3334);
+  const endTimer = pendingTimers.find(t => t.ms === 5000);
+  assert.ok(scene2Timer && scene3Timer && endTimer, 'scene and end timers should be scheduled');
+
+  scene2Timer.fn();
+  assert.equal(s1.classList.contains('show'), false);
+  assert.equal(s2.classList.contains('show'), true);
+
+  scene3Timer.fn();
+  assert.equal(s2.classList.contains('show'), false);
+  assert.equal(s3.classList.contains('show'), true);
+
+  endTimer.fn();
   assert.equal(splash.classList.contains('hide'), true);
 
   const cleanup = pendingTimers.find(t => t.ms === 700);
   assert.ok(cleanup, 'the splash should be removed after the fade-out');
-  assert.equal(splash.removed, false);
   cleanup.fn();
   assert.equal(splash.removed, true);
+});
+
+test('the loading bar fills continuously over the five seconds', () => {
+  loadGame();
+  const fill = gameElements.splashFill;
+  assert.ok(fill, 'loading bar fill should exist');
+  assert.equal(fill.style.width, undefined, 'bar should start empty');
+
+  const fillTimer = pendingTimers.find(t => t.ms === 30);
+  assert.ok(fillTimer, 'bar animation should start shortly after load');
+  fillTimer.fn();
+  assert.equal(fill.style.width, '100%');
+  assert.ok(fill.style.transition.includes('5000ms'), 'bar should fill over the full 5 seconds');
 });
 
 test('clicking the splash skips it immediately', () => {
@@ -258,7 +287,8 @@ test('the splash shows three GTA-style Córdoba poster scenes', () => {
   const splash = html.split('<div id="splash">')[1].split('<div class="card">')[0];
 
   assert.ok(splash.includes('CÓRDOBA'));
-  assert.equal((splash.match(/class="scene"/g) || []).length, 3);
+  assert.equal((splash.match(/<figure class="scene/g) || []).length, 3);
+  assert.ok(splash.includes('splash-bar'), 'a loading bar should be present');
   assert.equal((splash.match(/<svg /g) || []).length, 3);
   assert.ok(splash.includes('Catedral de Córdoba'));
   assert.ok(splash.includes('Sierras de Córdoba'));
