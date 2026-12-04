@@ -481,7 +481,7 @@ const $playAgain = document.getElementById('playAgain');
 let audioCtx = null;
 let musicBus = null;
 
-function playTone(freq, type, duration, startOffset, peak, endFreq) {
+function playTone(freq, type, duration, startOffset, peak, endFreq, bus) {
   const t = audioCtx.currentTime + startOffset;
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
@@ -492,7 +492,7 @@ function playTone(freq, type, duration, startOffset, peak, endFreq) {
   gain.gain.exponentialRampToValueAtTime(peak, t + 0.03);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
   osc.connect(gain);
-  gain.connect(musicBus || audioCtx.destination);
+  gain.connect(bus || audioCtx.destination);
   osc.start(t);
   osc.stop(t + duration);
 }
@@ -521,8 +521,8 @@ function noteFreq(name) {
 }
 
 function pianoNote(name, start, dur, vol, rich) {
-  playTone(noteFreq(name), 'triangle', dur, start, vol);
-  if (rich) playTone(noteFreq(name) * 2, 'sine', dur * 0.6, start, vol * 0.3);
+  playTone(noteFreq(name), 'triangle', dur, start, vol, null, musicBus);
+  if (rich) playTone(noteFreq(name) * 2, 'sine', dur * 0.6, start, vol * 0.3, null, musicBus);
 }
 
 const BEAT = 0.5;

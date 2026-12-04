@@ -44,7 +44,8 @@ class FakeAudioContext {
       frequency: makeParam(),
       startTime: null,
       stopTime: null,
-      connect(node) { return node; },
+      connects: [],
+      connect(node) { osc.connects.push(node); return node; },
       start(time) { osc.startTime = time; ctx.oscillators.push(osc); },
       stop(time) { osc.stopTime = time; },
     };
@@ -52,7 +53,7 @@ class FakeAudioContext {
   }
 
   createGain() {
-    const g = { gain: makeParam(), connect() {} };
+    const g = { gain: makeParam(), connects: [], connect(t) { g.connects.push(t); } };
     this.gains.push(g);
     return g;
   }
@@ -243,6 +244,50 @@ test('a wrong guess plays the low dud', () => {
   assert.equal(oscs.length, 1);
   assert.equal(oscs[0].type, 'sawtooth');
   assert.deepEqual(setFrequencies(oscs[0]), [160]);
+});
+
+test('tango notes route through the music bus, guess sounds never do', () => {
+  const sandbox = loadGame();
+  gameElements.splashStart.listeners.click[0]();
+
+  const audio = FakeAudioContext.instances[0];
+  const musicBus = audio.gains.find(g => g.gain.calls.length === 0);
+  assert.ok(musicBus, 'the tango should route through its own gain bus');
+
+  const tangoOsc = audio.oscillators[0];
+  assert.equal(tangoOsc.connects[0].connects[0], musicBus, 'tango notes should use the music bus');
+
+  const before = oscillators().length;
+  vm.runInContext('playCorrect()', sandbox);
+  const guessOscs = oscillators().slice(before);
+  for (const osc of guessOscs) {
+    assert.equal(osc.connects[0].connects[0], audio.destination, 'guess sounds must bypass the music bus');
+  }
+});
+
+test('guess sounds stay audible after the splash fades the tango', () => {
+  const sandbox = loadGame();
+  gameElements.splashStart.listeners.click[0]();
+  pendingTimers.find(t => t.ms === 8000).fn();
+
+  const before = oscillators().length;
+  vm.runInContext('playCorrect()', sandbox);
+  const oscs = oscillators().slice(before);
+  assert.equal(oscs.length, 3);
+
+  const audio = FakeAudioContext.instances[0];
+  const fadedBus = audio.gains.find(g => g.gain.calls.some(c => c.value === 0.0001));
+  assert.ok(fadedBus, 'the music bus should be faded out');
+  for (const osc of oscs) {
+    assert.notEqual(osc.connects[0].connects[0], fadedBus, 'guess sounds must not run through the faded bus');
+    assert.equal(osc.connects[0].connects[0], audio.destination);
+  }
+
+  const beforeWrong = oscillators().length;
+  vm.runInContext('playWrong()', sandbox);
+  const dud = oscillators().slice(beforeWrong);
+  assert.equal(dud.length, 1);
+  assert.equal(dud[0].connects[0].connects[0], audio.destination);
 });
 
 test('guessing after the round ends plays no sound', () => {
