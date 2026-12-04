@@ -114,7 +114,8 @@ function loadGame(AudioContext = FakeAudioContext) {
 }
 
 function oscillators() {
-  return FakeAudioContext.instances.at(-1).oscillators;
+  const audio = FakeAudioContext.instances.at(-1);
+  return audio ? audio.oscillators : [];
 }
 
 function setFrequencies(osc) {
@@ -169,8 +170,11 @@ test('playWrong plays a single ~1s low sawtooth dud sliding down an octave', () 
   assert.ok(fade > 0.9 && fade < 1.1, `expected ~1s dud, got ${fade}s`);
 });
 
-test('the audio context is created once for the tango and then reused', () => {
+test('the audio context is created by the tango on link click and then reused', () => {
   const sandbox = loadGame();
+  assert.equal(FakeAudioContext.instances.length, 0, 'no audio before the link is clicked');
+
+  gameElements.splashStart.listeners.click[0]();
   assert.equal(FakeAudioContext.instances.length, 1);
 
   vm.runInContext('playWrong()', sandbox);
@@ -178,7 +182,7 @@ test('the audio context is created once for the tango and then reused', () => {
   assert.equal(FakeAudioContext.instances.length, 1);
 });
 
-test('the tango is scheduled on load and the first user gesture wakes the audio', () => {
+test('a suspended audio context is woken by the first user gesture', () => {
   class SuspendedAudioContext extends FakeAudioContext {
     constructor() {
       super();
@@ -186,10 +190,12 @@ test('the tango is scheduled on load and the first user gesture wakes the audio'
     }
   }
   loadGame(SuspendedAudioContext);
+  assert.equal(FakeAudioContext.instances.length, 0);
 
+  gameElements.splashStart.listeners.click[0]();
   const audio = FakeAudioContext.instances[0];
-  assert.ok(oscillators().length > 100, 'tango notes should be scheduled on load');
-  assert.equal(audio.resumeCalls, 0, 'autoplay must not resume without a user gesture');
+  assert.ok(oscillators().length > 100, 'tango notes should be scheduled on click');
+  assert.equal(audio.resumeCalls, 0);
   assert.equal(audio.state, 'suspended');
 
   docListeners.pointerdown[0]();
@@ -197,8 +203,10 @@ test('the tango is scheduled on load and the first user gesture wakes the audio'
   assert.equal(audio.state, 'running');
 });
 
-test('a tango piano tune is scheduled for the full twelve seconds', () => {
+test('the tango piano tune starts on link click and is scheduled for twelve seconds', () => {
   loadGame();
+  gameElements.splashStart.listeners.click[0]();
+
   const oscs = FakeAudioContext.instances[0].oscillators;
   assert.ok(oscs.length > 100, `expected a full arrangement, got ${oscs.length} notes`);
 
@@ -248,33 +256,34 @@ test('guessing after the round ends plays no sound', () => {
   assert.equal(oscillators().length, before);
 });
 
-test('the splash cycles three scenes in succession and ends after twelve seconds', () => {
+test('the splash waits on scene 1 until the play link is clicked', () => {
   loadGame();
   const splash = gameElements.splash;
   const s1 = gameElements.splashScene1;
   const s2 = gameElements.splashScene2;
   const s3 = gameElements.splashScene3;
-  assert.ok(splash && s1 && s2 && s3, 'splash and its three scenes should exist');
+  const start = gameElements.splashStart;
+  assert.ok(splash && s1 && s2 && s3 && start, 'splash, scenes and play link should exist');
 
-  assert.equal(s1.classList.contains('show'), true);
+  assert.equal(s1.classList.contains('show'), true, 'scene 1 shows first');
   assert.equal(s2.classList.contains('show'), false);
-  assert.equal(s3.classList.contains('show'), false);
+  assert.equal(start.classList.contains('hidden'), false, 'the play link should be visible');
+  assert.equal(pendingTimers.length, 0, 'nothing should advance until the link is clicked');
 
-  const scene2Timer = pendingTimers.find(t => t.ms === 4000);
-  const scene3Timer = pendingTimers.find(t => t.ms === 8000);
-  const endTimer = pendingTimers.find(t => t.ms === 12000);
-  assert.ok(scene2Timer && scene3Timer && endTimer, 'scene and end timers should be scheduled');
+  start.listeners.click[0]();
+  assert.equal(s1.classList.contains('show'), false, 'scene 1 ends on click');
+  assert.equal(s2.classList.contains('show'), true, 'scene 2 follows immediately');
+  assert.equal(start.classList.contains('hidden'), true, 'the play link hides after the click');
 
-  scene2Timer.fn();
-  assert.equal(s1.classList.contains('show'), false);
-  assert.equal(s2.classList.contains('show'), true);
+  start.listeners.click[0]();
+  assert.equal(pendingTimers.filter(t => t.ms === 4000).length, 1, 'double click must not duplicate the sequence');
 
-  scene3Timer.fn();
+  pendingTimers.find(t => t.ms === 4000).fn();
   assert.equal(s2.classList.contains('show'), false);
-  assert.equal(s3.classList.contains('show'), true);
+  assert.equal(s3.classList.contains('show'), true, 'scene 3 lasts four seconds');
 
-  endTimer.fn();
-  assert.equal(splash.classList.contains('hide'), true);
+  pendingTimers.find(t => t.ms === 8000).fn();
+  assert.equal(splash.classList.contains('hide'), true, 'the splash ends after scenes 2 and 3');
 
   const cleanup = pendingTimers.find(t => t.ms === 700);
   assert.ok(cleanup, 'the splash should be removed after the fade-out');
@@ -282,28 +291,30 @@ test('the splash cycles three scenes in succession and ends after twelve seconds
   assert.equal(splash.removed, true);
 });
 
-test('the loading bar fills continuously over the twelve seconds', () => {
+test('the loading bar fills during the eight seconds after the link is clicked', () => {
   loadGame();
   const fill = gameElements.splashFill;
   assert.ok(fill, 'loading bar fill should exist');
   assert.equal(fill.style.width, undefined, 'bar should start empty');
 
+  gameElements.splashStart.listeners.click[0]();
   const fillTimer = pendingTimers.find(t => t.ms === 30);
-  assert.ok(fillTimer, 'bar animation should start shortly after load');
+  assert.ok(fillTimer, 'bar animation should start after the click');
   fillTimer.fn();
   assert.equal(fill.style.width, '100%');
-  assert.ok(fill.style.transition.includes('12000ms'), 'bar should fill over the full 12 seconds');
+  assert.ok(fill.style.transition.includes('8000ms'), 'bar should fill over the remaining 8 seconds');
 });
 
-test('dismissing the splash fades the tango out and clicking no longer skips', () => {
+test('dismissing the splash fades the tango out and the splash itself is not clickable', () => {
   loadGame();
   const splash = gameElements.splash;
   assert.equal(splash.listeners.click, undefined, 'clicking the splash must not skip it');
 
+  gameElements.splashStart.listeners.click[0]();
   const musicBus = FakeAudioContext.instances[0].gains.find(g => g.gain.calls.length === 0);
   assert.ok(musicBus, 'the tango should route through its own gain bus');
 
-  pendingTimers.find(t => t.ms === 12000).fn();
+  pendingTimers.find(t => t.ms === 8000).fn();
   assert.equal(musicBus.gain.calls[0].value, 0.0001, 'music should fade out when the splash ends');
 });
 
@@ -314,7 +325,8 @@ test('the splash shows three GTA-style Córdoba poster scenes', () => {
   assert.ok(splash.includes('CÓRDOBA'));
   assert.equal((splash.match(/<figure class="scene/g) || []).length, 3);
   assert.ok(splash.includes('splash-bar'), 'a loading bar should be present');
-  assert.ok(splash.includes('Clic para escuchar el tango'), 'a hint to start the tango should be shown');
+  assert.ok(splash.includes('Haz clic aquí para jugar'), 'the play link should be shown');
+  assert.ok(splash.includes('id="splashStart"'), 'the play link should be wired up');
   assert.equal((splash.match(/<svg /g) || []).length, 3);
   assert.ok(splash.includes('Catedral de Córdoba'));
   assert.ok(splash.includes('Sierras de Córdoba'));

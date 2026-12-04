@@ -272,26 +272,33 @@
   .splash-loading .d2 { animation-delay: .2s; }
   .splash-loading .d3 { animation-delay: .4s; }
   @keyframes splashBlink { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
-  .splash-hint {
+  .splash-start {
     display: block;
+    background: none;
+    border: none;
+    padding: 0;
     color: #ff8c1a;
+    font-family: inherit;
     font-weight: bold;
-    font-size: .95rem;
+    font-size: 1rem;
     letter-spacing: .08em;
     text-transform: uppercase;
+    cursor: pointer;
     animation: hintBlink 1s step-end infinite;
   }
+  .splash-start:hover { text-decoration: underline; }
+  .splash-start.hidden { display: none; }
   @keyframes hintBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
   .splash-copy { color: var(--muted); font-size: .7rem; letter-spacing: .18em; text-transform: uppercase; }
   @media (max-width: 480px) {
     #splash { padding: 20px 14px; border-radius: 12px; }
-    .splash-hint { font-size: .85rem; }
+    .splash-start { font-size: .9rem; }
   }
   @media (prefers-reduced-motion: reduce) {
     #splash { transition: none; }
     .scene.show { animation: none; }
     .splash-loading span { animation: none; opacity: 1; }
-    .splash-hint { animation: none; opacity: 1; }
+    .splash-start { animation: none; opacity: 1; }
   }
 </style>
 </head>
@@ -378,7 +385,7 @@
   </div>
   <div class="splash-bar"><div class="splash-fill" id="splashFill"></div></div>
   <p class="splash-loading">Cargando<span class="d1">.</span><span class="d2">.</span><span class="d3">.</span></p>
-  <p class="splash-hint">🔊 Clic para escuchar el tango</p>
+  <button class="splash-start" id="splashStart" type="button">Haz clic aquí para jugar</button>
   <p class="splash-copy">© MMXXV La Docta Interactive</p>
 </div>
 <div class="card">
@@ -707,8 +714,9 @@ const $splash = document.getElementById('splash');
 const splashScenes = [1, 2, 3].map(n => document.getElementById('splashScene' + n));
 const $splashFill = document.getElementById('splashFill');
 const SCENE_MS = 4000;
-const SPLASH_MS = 12000;
+const $splashStart = document.getElementById('splashStart');
 let splashTimers = [];
+let splashStarted = false;
 
 function showScene(i) {
   splashScenes.forEach((scene, n) => {
@@ -729,14 +737,26 @@ function dismissSplash() {
   setTimeout(() => $splash.remove(), 700);
 }
 
+function startSplashSequence() {
+  if (splashStarted || !$splash || $splash.classList.contains('hide')) return;
+  splashStarted = true;
+  if ($splashStart) $splashStart.classList.add('hidden');
+  showScene(1);
+  splashTimers.push(setTimeout(() => showScene(2), SCENE_MS));
+  splashTimers.push(setTimeout(dismissSplash, SCENE_MS * 2));
+  splashTimers.push(setTimeout(() => {
+    $splashFill.style.transition = `width ${SCENE_MS * 2}ms linear`;
+    $splashFill.style.width = '100%';
+  }, 30));
+  startTango();
+}
+
 showScene(0);
-splashTimers.push(setTimeout(() => showScene(1), SCENE_MS));
-splashTimers.push(setTimeout(() => showScene(2), SCENE_MS * 2));
-splashTimers.push(setTimeout(dismissSplash, SPLASH_MS));
-splashTimers.push(setTimeout(() => {
-  $splashFill.style.transition = `width ${SPLASH_MS}ms linear`;
-  $splashFill.style.width = '100%';
-}, 30));
+
+if ($splashStart) $splashStart.addEventListener('click', startSplashSequence);
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && !splashStarted) startSplashSequence();
+});
 
 function resumeAudio() {
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
@@ -744,8 +764,6 @@ function resumeAudio() {
 
 document.addEventListener('pointerdown', resumeAudio);
 document.addEventListener('keydown', resumeAudio);
-
-startTango();
 
 newRound();
 </script>
