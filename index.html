@@ -90,6 +90,23 @@
     border: 1px solid #3d4062;
   }
   .team figcaption { color: var(--muted); font-size: .8rem; margin-top: 8px; }
+
+  .card.closing { opacity: 0; transition: opacity .7s ease; pointer-events: none; }
+  #farewell {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: var(--bg);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+  }
+  #farewell.show { display: flex; }
+  #farewell h2 { font-size: 2rem; }
+  #farewell p { color: var(--muted); }
   h1 { font-size: 1.6rem; margin-bottom: 4px; }
   .game-title {
     font-size: clamp(1.9rem, 7vw, 2.8rem);
@@ -441,6 +458,10 @@
     </figure>
   </div>
 </div>
+<div id="farewell">
+  <h2>¡Gracias por jugar!</h2>
+  <p>El equipo de La Docta</p>
+</div>
 
 <script>
 const WORDS = [
@@ -498,6 +519,7 @@ const $teamPhoto = document.getElementById('teamPhoto');
 
 let audioCtx = null;
 let musicBus = null;
+let farewellBus = null;
 
 function playTone(freq, type, duration, startOffset, peak, endFreq, bus) {
   const t = audioCtx.currentTime + startOffset;
@@ -538,9 +560,9 @@ function noteFreq(name) {
   return 440 * Math.pow(2, (SEMITONES[m[1]] + accidental + (Number(m[3]) - 4) * 12) / 12);
 }
 
-function pianoNote(name, start, dur, vol, rich) {
-  playTone(noteFreq(name), 'triangle', dur, start, vol, null, musicBus);
-  if (rich) playTone(noteFreq(name) * 2, 'sine', dur * 0.6, start, vol * 0.3, null, musicBus);
+function pianoNote(name, start, dur, vol, rich, bus) {
+  playTone(noteFreq(name), 'triangle', dur, start, vol, null, bus);
+  if (rich) playTone(noteFreq(name) * 2, 'sine', dur * 0.6, start, vol * 0.3, null, bus);
 }
 
 const BEAT = 0.5;
@@ -581,12 +603,68 @@ function startTango() {
   musicBus.connect(audioCtx.destination);
   TANGO_BASS.forEach(([root, chord], bar) => {
     const t = bar * 2 * BEAT;
-    pianoNote(root, t, 0.375, 0.2);
-    pianoNote(root, t + 0.375, 0.125, 0.14);
-    chord.forEach(n => pianoNote(n, t + 0.5, 0.22, 0.05));
-    chord.forEach(n => pianoNote(n, t + 0.75, 0.22, 0.05));
+    pianoNote(root, t, 0.375, 0.2, false, musicBus);
+    pianoNote(root, t + 0.375, 0.125, 0.14, false, musicBus);
+    chord.forEach(n => pianoNote(n, t + 0.5, 0.22, 0.05, false, musicBus));
+    chord.forEach(n => pianoNote(n, t + 0.75, 0.22, 0.05, false, musicBus));
   });
-  TANGO_MELODY.forEach(([name, beat, dur]) => pianoNote(name, beat * BEAT, dur, 0.14, true));
+  TANGO_MELODY.forEach(([name, beat, dur]) => pianoNote(name, beat * BEAT, dur, 0.14, true, musicBus));
+}
+
+const FAREWELL_BEAT = 0.625;
+
+const FAREWELL_BASS = [
+  ['A2', ['A3', 'C4', 'E4']],
+  ['A2', ['A3', 'C4', 'E4']],
+  ['D2', ['A3', 'D4', 'F4']],
+  ['E2', ['G#3', 'B3', 'E4']],
+  ['A2', ['A3', 'C4', 'E4']],
+  ['D2', ['A3', 'D4', 'F4']],
+  ['E2', ['G#3', 'B3', 'E4']],
+  ['A2', ['A3', 'C4', 'E4']]
+];
+
+const FAREWELL_MELODY = [
+  ['C5', 0, 0.45], ['E5', 1, 0.45],
+  ['A5', 2, 0.9],
+  ['D5', 4, 0.45], ['F5', 5, 0.45],
+  ['B4', 6, 0.45], ['D5', 7, 0.45],
+  ['C5', 8, 0.45], ['E5', 9, 0.45],
+  ['F5', 10, 0.45], ['A5', 11, 0.45],
+  ['B4', 12, 0.45], ['E5', 13, 0.45],
+  ['A4', 14, 1.2]
+];
+
+function startFarewellTango() {
+  ensureAudio();
+  farewellBus = audioCtx.createGain();
+  farewellBus.connect(audioCtx.destination);
+  FAREWELL_BASS.forEach(([root, chord], bar) => {
+    const t = bar * 2 * FAREWELL_BEAT;
+    pianoNote(root, t, 0.45, 0.18, false, farewellBus);
+    pianoNote(root, t + 0.45, 0.15, 0.12, false, farewellBus);
+    chord.forEach(n => pianoNote(n, t + 0.62, 0.28, 0.05, false, farewellBus));
+    chord.forEach(n => pianoNote(n, t + 0.94, 0.28, 0.05, false, farewellBus));
+  });
+  FAREWELL_MELODY.forEach(([name, beat, dur]) => pianoNote(name, beat * FAREWELL_BEAT, dur, 0.14, true, farewellBus));
+}
+
+function startFarewell() {
+  if (farewellStarted) return;
+  farewellStarted = true;
+  startFarewellTango();
+  closeTimer = setTimeout(closeGame, 10000);
+}
+
+function closeGame() {
+  if (audioCtx && farewellBus) {
+    farewellBus.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.5);
+  }
+  $card.classList.add('closing');
+  setTimeout(() => {
+    window.close();
+    document.getElementById('farewell').classList.add('show');
+  }, 700);
 }
 
 let word = '';
@@ -595,6 +673,9 @@ let wrongSet = new Set();
 let wrong = 0;
 let round = 1, streak = 0, score = 0, bestStreak = 0;
 let finished = false;
+let photoTimer = null;
+let closeTimer = null;
+let farewellStarted = false;
 
 function pickWord() {
   let next;
@@ -708,20 +789,39 @@ function endGame() {
   document.getElementById('finalRounds').textContent = round - 1;
   document.getElementById('finalStreak').textContent = bestStreak;
   $card.classList.add('game-over');
-  if (!$teamPhoto.src) {
-    setTimeout(() => { $teamPhoto.src = 'team.jpg'; }, 5000);
-  }
+  $team.classList.remove('show');
+  if (photoTimer) clearTimeout(photoTimer);
+  photoTimer = setTimeout(() => {
+    if (!$card.classList.contains('game-over')) return;
+    if ($teamPhoto.src) {
+      $team.classList.add('show');
+      startFarewell();
+    } else {
+      $teamPhoto.src = 'team.jpg';
+    }
+  }, 5000);
 }
 
 function playAgain() {
   round = 1; streak = 0; score = 0; bestStreak = 0;
+  farewellStarted = false;
+  if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+  if (farewellBus && audioCtx) {
+    farewellBus.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.3);
+    farewellBus = null;
+  }
+  $team.classList.remove('show');
   $card.classList.remove('game-over');
   newRound();
 }
 
 $quit.addEventListener('click', endGame);
 $playAgain.addEventListener('click', playAgain);
-$teamPhoto.addEventListener('load', () => $team.classList.add('show'));
+$teamPhoto.addEventListener('load', () => {
+  if (!$card.classList.contains('game-over')) return;
+  $team.classList.add('show');
+  startFarewell();
+});
 $teamPhoto.addEventListener('error', () => $team.classList.remove('show'));
 
 document.addEventListener('keydown', e => {

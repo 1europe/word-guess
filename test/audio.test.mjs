@@ -62,6 +62,7 @@ class FakeAudioContext {
 let gameElements = null;
 let pendingTimers = null;
 let docListeners = null;
+let windowClosed = false;
 
 function makeElement() {
   const el = {
@@ -98,16 +99,26 @@ function loadGame(AudioContext = FakeAudioContext) {
       if (!gameElements[id]) gameElements[id] = makeElement();
       return gameElements[id];
     },
-    querySelector() { return makeElement(); },
+    querySelector(sel) {
+      if (!gameElements[sel]) gameElements[sel] = makeElement();
+      return gameElements[sel];
+    },
     createElement() { return makeElement(); },
     addEventListener(type, fn) { (docListeners[type] ||= []).push(fn); },
   };
+  windowClosed = false;
   const sandbox = vm.createContext({
     document,
-    window: { AudioContext },
+    window: {
+      AudioContext,
+      close() { windowClosed = true; },
+    },
     console,
-    setTimeout(fn, ms) { pendingTimers.push({ fn, ms }); return pendingTimers.length; },
-    clearTimeout() {},
+    setTimeout(fn, ms) { pendingTimers.push({ fn, ms, cancelled: false }); return pendingTimers.length; },
+    clearTimeout(id) {
+      const timer = pendingTimers[id - 1];
+      if (timer) timer.cancelled = true;
+    },
   });
   const html = readFileSync(path.join(root, 'index.html'), 'utf8');
   const js = html.split('<script>')[1].split('</' + 'script>')[0];
@@ -364,7 +375,7 @@ test('dismissing the splash fades the tango out and the splash itself is not cli
   assert.equal(musicBus.gain.calls[0].value, 0.0001, 'music should fade out when the splash ends');
 });
 
-test('the La Docta team photo appears on the game-over screen after five seconds', () => {
+test('the La Docta team photo fades in after five seconds and starts a farewell tango', () => {
   const sandbox = loadGame();
   vm.runInContext('endGame()', sandbox);
 
@@ -379,12 +390,70 @@ test('the La Docta team photo appears on the game-over screen after five seconds
 
   timer.fn();
   assert.equal(photo.src, 'team.jpg');
+  assert.equal(FakeAudioContext.instances.length, 0, 'the photo alone should not play anything yet');
 
   photo.listeners.load[0]();
   assert.equal(team.classList.contains('show'), true, 'a loaded photo should fade in');
+  assert.equal(FakeAudioContext.instances.length, 1, 'the loaded photo should start the farewell tango');
+
+  const oscs = oscillators();
+  assert.ok(oscs.length > 20, `expected a full farewell arrangement, got ${oscs.length} notes`);
+  const total = Math.max(...oscs.map(o => o.stopTime));
+  assert.ok(total > 9.5 && total < 10.5, `farewell tango should last ~10s, got ${total}s`);
+
+  const audio = FakeAudioContext.instances[0];
+  const farewellBus = audio.gains[0];
+  assert.equal(farewellBus.connects[0], audio.destination, 'the farewell tango needs its own audible bus');
 
   photo.listeners.error[0]();
   assert.equal(team.classList.contains('show'), false, 'a missing photo should stay hidden');
+});
+
+test('ten seconds after the photo the game fades out and closes', () => {
+  const sandbox = loadGame();
+  vm.runInContext('endGame()', sandbox);
+
+  pendingTimers.find(t => t.ms === 5000).fn();
+  gameElements.teamPhoto.listeners.load[0]();
+
+  const closeTimer = pendingTimers.find(t => t.ms === 10000);
+  assert.ok(closeTimer, 'the game should schedule its close 10 seconds after the photo');
+
+  closeTimer.fn();
+  const card = gameElements['.card'];
+  assert.equal(card.classList.contains('closing'), true, 'the card should fade out');
+
+  const farewellBus = FakeAudioContext.instances[0].gains[0];
+  const fade = farewellBus.gain.calls.find(c => c.method === 'exponentialRamp');
+  assert.ok(fade, 'the farewell tango should fade out');
+  assert.equal(fade.value, 0.0001);
+
+  const cleanup = pendingTimers.filter(t => t.ms === 700).at(-1);
+  assert.ok(cleanup, 'the window should close after the fade-out');
+  cleanup.fn();
+  assert.equal(windowClosed, true, 'the game should close its window');
+  assert.equal(gameElements.farewell.classList.contains('show'), true, 'a goodbye screen should appear');
+});
+
+test('playing again cancels the farewell and the game does not close', () => {
+  const sandbox = loadGame();
+  vm.runInContext('endGame()', sandbox);
+
+  pendingTimers.find(t => t.ms === 5000).fn();
+  gameElements.teamPhoto.listeners.load[0]();
+
+  vm.runInContext('playAgain()', sandbox);
+
+  const closeTimer = pendingTimers.find(t => t.ms === 10000);
+  assert.equal(closeTimer.cancelled, true, 'the pending close must be cancelled');
+  assert.equal(vm.runInContext('farewellStarted', sandbox), false, 'a new game must be able to say farewell again');
+  assert.equal(gameElements['.card'].classList.contains('game-over'), false, 'the game-over state must be lifted');
+  assert.equal(gameElements.team.classList.contains('show'), false, 'the photo should hide again');
+
+  const farewellBus = FakeAudioContext.instances[0].gains[0];
+  const fade = farewellBus.gain.calls.find(c => c.method === 'exponentialRamp');
+  assert.ok(fade, 'the farewell tango should be faded out when playing again');
+  assert.equal(fade.value, 0.0001);
 });
 
 test('the splash shows three GTA-style Córdoba poster scenes', () => {
