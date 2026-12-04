@@ -67,6 +67,7 @@ function makeElement() {
   const el = {
     dataset: {},
     style: {},
+    src: '',
     textContent: '',
     className: '',
     innerHTML: '',
@@ -361,6 +362,29 @@ test('dismissing the splash fades the tango out and the splash itself is not cli
 
   pendingTimers.find(t => t.ms === 8000).fn();
   assert.equal(musicBus.gain.calls[0].value, 0.0001, 'music should fade out when the splash ends');
+});
+
+test('the La Docta team photo appears on the game-over screen after five seconds', () => {
+  const sandbox = loadGame();
+  vm.runInContext('endGame()', sandbox);
+
+  const team = gameElements.team;
+  const photo = gameElements.teamPhoto;
+  assert.ok(team && photo, 'the team figure and photo should exist');
+  assert.equal(photo.src, '', 'the photo should not load before five seconds');
+  assert.equal(team.classList.contains('show'), false);
+
+  const timer = pendingTimers.find(t => t.ms === 5000);
+  assert.ok(timer, 'a 5-second timer should be scheduled on game over');
+
+  timer.fn();
+  assert.equal(photo.src, 'team.jpg');
+
+  photo.listeners.load[0]();
+  assert.equal(team.classList.contains('show'), true, 'a loaded photo should fade in');
+
+  photo.listeners.error[0]();
+  assert.equal(team.classList.contains('show'), false, 'a missing photo should stay hidden');
 });
 
 test('the splash shows three GTA-style Córdoba poster scenes', () => {
