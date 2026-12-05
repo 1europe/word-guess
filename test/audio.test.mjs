@@ -34,7 +34,7 @@ class FakeAudioContext {
 
   resume() {
     this.resumeCalls++;
-    this.state = 'running';
+    return Promise.resolve().then(() => { this.state = 'running'; });
   }
 
   createOscillator() {
@@ -195,7 +195,9 @@ test('the audio context is created by the tango on link click and then reused', 
   assert.equal(FakeAudioContext.instances.length, 1);
 });
 
-test('a suspended audio context is woken by the first user gesture', () => {
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('a suspended audio context is woken by the first user gesture', async () => {
   class SuspendedAudioContext extends FakeAudioContext {
     constructor() {
       super();
@@ -206,14 +208,39 @@ test('a suspended audio context is woken by the first user gesture', () => {
   assert.equal(FakeAudioContext.instances.length, 0);
 
   gameElements.splashStart.listeners.click[0]();
+  await tick();
   const audio = FakeAudioContext.instances[0];
   assert.ok(oscillators().length > 100, 'tango notes should be scheduled on click');
-  assert.equal(audio.resumeCalls, 0);
-  assert.equal(audio.state, 'suspended');
-
-  docListeners.pointerdown[0]();
-  assert.equal(audio.resumeCalls, 1);
+  assert.ok(audio.resumeCalls >= 1, 'the click should wake the suspended context');
   assert.equal(audio.state, 'running');
+
+  const before = audio.resumeCalls;
+  docListeners.pointerdown[0]();
+  assert.equal(audio.resumeCalls, before, 'a running context must not be resumed again');
+});
+
+test('guess sounds wait for a suspended context instead of being lost', async () => {
+  class SuspendedAudioContext extends FakeAudioContext {
+    constructor() {
+      super();
+      this.state = 'suspended';
+      this.context = { state: 'suspended' };
+    }
+  }
+  const sandbox = loadGame(SuspendedAudioContext);
+
+  vm.runInContext('playCorrect()', sandbox);
+  const audio = FakeAudioContext.instances[0];
+  assert.ok(audio, 'playing a sound should create the audio context');
+  assert.equal(audio.oscillators.length, 0, 'nothing should be scheduled while suspended');
+  assert.ok(audio.resumeCalls >= 1, 'playing a sound should wake the context');
+  assert.equal(audio.state, 'suspended', 'the context should still be asleep until resume finishes');
+
+  await tick();
+  const oscs = audio.oscillators;
+  assert.equal(oscs.length, 3, 'the arpeggio should be scheduled once the context runs');
+  assert.deepEqual(oscs.map(setFrequencies), [[523.25], [659.25], [783.99]]);
+  assert.equal(oscs[0].connects[0].connects[0], audio.destination, 'guess sounds must stay audible');
 });
 
 test('the tango piano tune starts on link click and is scheduled for twelve seconds', () => {
