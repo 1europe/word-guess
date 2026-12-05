@@ -487,7 +487,8 @@ test('the splash shows three GTA-style Córdoba poster scenes', () => {
   const html = readFileSync(path.join(root, 'index.html'), 'utf8');
   const splash = html.split('<div id="splash">')[1].split('<div class="card">')[0];
 
-  assert.ok(splash.includes('CÓRDOBA'));
+  assert.ok(splash.includes('<span class="splash-seven">7</span>PALABRAS'), 'the title should be the game name in big letters');
+  assert.ok(splash.includes('Bienvenido a Córdoba'), 'the tagline should welcome players to Córdoba');
   assert.equal((splash.match(/<figure class="scene/g) || []).length, 3);
   assert.ok(splash.includes('splash-bar'), 'a loading bar should be present');
   assert.ok(splash.includes('Haz clic aquí para jugar'), 'the play link should be shown');
@@ -496,4 +497,15 @@ test('the splash shows three GTA-style Córdoba poster scenes', () => {
   assert.ok(splash.includes('Catedral de Córdoba'));
   assert.ok(splash.includes('Sierras de Córdoba'));
   assert.ok(splash.includes('Mate criollo'));
+});
+
+test('the team photo covers the score page instead of sitting under it', () => {
+  const html = readFileSync(path.join(root, 'index.html'), 'utf8');
+  const css = html.split('<style>')[1].split('</style>')[0];
+
+  const teamShow = css.split('.team.show {')[1].split('}')[0];
+  assert.ok(teamShow.includes('position: absolute'), 'the photo overlay should cover the card');
+  assert.ok(teamShow.includes('inset: 0'), 'the photo overlay should span the whole card');
+  assert.ok(css.includes('.card.game-over > .next'), 'only the in-game next button hides on game over');
+  assert.ok(html.includes('id="teamAgain"'), 'the photo overlay should offer a way back to a new game');
 });

@@ -65,7 +65,7 @@
   .card.game-over .lives,
   .card.game-over .hint,
   .card.game-over .keyboard,
-  .card.game-over .next,
+  .card.game-over > .next,
   .card.game-over .quit { display: none; }
   .card.game-over .summary { display: block; }
 
@@ -80,8 +80,21 @@
   .donate a { display: inline-block; transition: transform .15s; }
   .donate a:hover { transform: scale(1.1); }
 
-  .team { display: none; margin: 26px 0 0; }
-  .team.show { display: block; animation: teamFade .8s ease; }
+  .team { display: none; }
+  .team.show {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 28px;
+    animation: teamFade .8s ease;
+  }
   @keyframes teamFade { from { opacity: 0; } to { opacity: 1; } }
   .team img {
     display: block;
@@ -235,7 +248,7 @@
   }
   .splash-title {
     font-family: 'Arial Black', 'Segoe UI', system-ui, sans-serif;
-    font-size: clamp(2.4rem, 12vw, 5rem);
+    font-size: clamp(2.4rem, 10.5vw, 4rem);
     font-weight: 900;
     font-style: italic;
     line-height: 1;
@@ -245,6 +258,7 @@
     text-shadow: 4px 4px 0 #000, 8px 10px 0 rgba(240,159,62,.55);
     transform: skewX(-4deg);
   }
+  .splash-seven { color: #f0a657; }
   .splash-tag {
     color: #f0a657;
     font-weight: bold;
@@ -334,9 +348,9 @@
 </head>
 <body>
 <div id="splash">
-  <p class="splash-kicker">7 palabras presenta</p>
-  <h2 class="splash-title">CÓRDOBA</h2>
-  <p class="splash-tag">Bienvenido a La Docta</p>
+  <p class="splash-kicker">La Docta presenta</p>
+  <h2 class="splash-title"><span class="splash-seven">7</span>PALABRAS</h2>
+  <p class="splash-tag">Bienvenido a Córdoba</p>
   <div class="splash-stage">
     <figure class="scene show" id="splashScene1">
       <svg viewBox="0 0 200 130" role="img" aria-label="Catedral de Córdoba">
@@ -456,6 +470,7 @@
     <figure class="team" id="team">
       <img id="teamPhoto" alt="El equipo de La Docta">
       <figcaption>El equipo de La Docta</figcaption>
+      <button class="next" id="teamAgain">Jugar de nuevo</button>
     </figure>
   </div>
 </div>
@@ -824,6 +839,7 @@ function playAgain() {
 
 $quit.addEventListener('click', endGame);
 $playAgain.addEventListener('click', playAgain);
+document.getElementById('teamAgain').addEventListener('click', playAgain);
 $teamPhoto.addEventListener('load', () => {
   if (!$card.classList.contains('game-over')) return;
   $team.classList.add('show');
