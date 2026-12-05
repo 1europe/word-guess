@@ -63,6 +63,8 @@ let gameElements = null;
 let pendingTimers = null;
 let docListeners = null;
 let windowClosed = false;
+let fullscreenRequests = 0;
+let fullscreenExits = 0;
 
 function makeElement() {
   const el = {
@@ -95,6 +97,10 @@ function loadGame(AudioContext = FakeAudioContext) {
   pendingTimers = [];
   docListeners = {};
   const document = {
+    documentElement: {
+      requestFullscreen() { fullscreenRequests++; return { catch() {} }; },
+    },
+    exitFullscreen() { fullscreenExits++; },
     getElementById(id) {
       if (!gameElements[id]) gameElements[id] = makeElement();
       return gameElements[id];
@@ -107,6 +113,8 @@ function loadGame(AudioContext = FakeAudioContext) {
     addEventListener(type, fn) { (docListeners[type] ||= []).push(fn); },
   };
   windowClosed = false;
+  fullscreenRequests = 0;
+  fullscreenExits = 0;
   const sandbox = vm.createContext({
     document,
     window: {
@@ -481,6 +489,20 @@ test('playing again cancels the farewell and the game does not close', () => {
   const fade = farewellBus.gain.calls.find(c => c.method === 'exponentialRamp');
   assert.ok(fade, 'the farewell tango should be faded out when playing again');
   assert.equal(fade.value, 0.0001);
+});
+
+test('clicking the play link goes fullscreen and the corner button toggles it', () => {
+  const sandbox = loadGame();
+
+  gameElements.splashStart.listeners.click[0]();
+  assert.equal(fullscreenRequests, 1, 'starting the game should fill the screen');
+
+  gameElements.fullscreenBtn.listeners.click[0]();
+  assert.equal(fullscreenRequests, 2, 'the button should re-enter fullscreen when not fullscreen');
+
+  sandbox.document.fullscreenElement = {};
+  gameElements.fullscreenBtn.listeners.click[0]();
+  assert.equal(fullscreenExits, 1, 'the button should leave fullscreen when fullscreen');
 });
 
 test('the splash shows three GTA-style Córdoba poster scenes', () => {

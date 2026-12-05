@@ -52,6 +52,23 @@
     -webkit-user-select: none;
   }
   .quit:hover { color: var(--text); border-color: var(--muted); }
+  .fullscreen {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: transparent;
+    border: 1px solid #3d4062;
+    color: var(--muted);
+    border-radius: 6px;
+    padding: 5px 12px;
+    font-size: .8rem;
+    line-height: 1.2;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .fullscreen:hover { color: var(--text); border-color: var(--muted); }
 
   .summary { display: none; }
   .summary .final-score { font-size: 2.4rem; font-weight: bold; color: var(--accent); margin: 8px 0 20px; }
@@ -434,6 +451,7 @@
 </div>
 <div class="card">
   <button class="quit" id="quit" title="Terminar el juego">✕ Salir</button>
+  <button class="fullscreen" id="fullscreenBtn" title="Pantalla completa">⛶</button>
   <h1 class="game-title"><span class="seven">7</span>PALABRAS</h1>
   <p class="subtitle">Adivina las letras ocultas. ¡La primera y la última ya están dadas!</p>
 
@@ -529,6 +547,7 @@ const $next    = document.getElementById('next');
 const $card    = document.querySelector('.card');
 const $summary = document.getElementById('summary');
 const $quit    = document.getElementById('quit');
+const $fullscreenBtn = document.getElementById('fullscreenBtn');
 const $playAgain = document.getElementById('playAgain');
 const $team    = document.getElementById('team');
 const $teamPhoto = document.getElementById('teamPhoto');
@@ -838,6 +857,7 @@ function playAgain() {
 }
 
 $quit.addEventListener('click', endGame);
+$fullscreenBtn.addEventListener('click', toggleFullscreen);
 $playAgain.addEventListener('click', playAgain);
 document.getElementById('teamAgain').addEventListener('click', playAgain);
 $teamPhoto.addEventListener('load', () => {
@@ -894,7 +914,18 @@ function startSplashSequence() {
     $splashFill.style.transition = `width ${SCENE_MS * 2}ms linear`;
     $splashFill.style.width = '100%';
   }, 30));
+  enterFullscreen();
   startTango();
+}
+
+function enterFullscreen() {
+  const root = document.documentElement;
+  if (root && root.requestFullscreen) root.requestFullscreen().catch(() => {});
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else enterFullscreen();
 }
 
 showScene(0);
